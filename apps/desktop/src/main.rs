@@ -1,4 +1,5 @@
 mod editor;
+mod media;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -8,7 +9,6 @@ fn main() -> eframe::Result<()> {
             .with_min_inner_size([980.0, 640.0]),
         ..Default::default()
     };
-
     eframe::run_native(
         "AnimeForge",
         options,
