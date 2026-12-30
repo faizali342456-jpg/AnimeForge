@@ -1,7 +1,9 @@
 use eframe::egui;
+use std::collections::HashMap;
 use forge_core::{AnimeForgeProject, Clip, ClipKind, Track, TrackKind};
 use std::path::PathBuf;
 use uuid::Uuid;
+use crate::media::{self, MediaInfo};
 
 const PANEL: egui::Color32 = egui::Color32::from_rgb(23, 24, 31);
 const PANEL_ALT: egui::Color32 = egui::Color32::from_rgb(30, 31, 40);
@@ -17,6 +19,8 @@ pub struct AnimeForgeApp {
     zoom: f32,
     status: String,
     dirty: bool,
+    media_info: HashMap<String, MediaInfo>,
+    preview_texture: Option<(String, egui::TextureHandle)>,
 }
 
 impl Default for AnimeForgeApp {
@@ -35,6 +39,8 @@ impl Default for AnimeForgeApp {
             zoom: 1.0,
             status: "Welcome to AnimeForge. Import footage to begin.".into(),
             dirty: false,
+            media_info: HashMap::new(),
+            preview_texture: None,
         }
     }
 }
@@ -108,9 +114,18 @@ impl AnimeForgeApp {
                         ));
                         self.project.timeline.tracks.len() - 1
                     });
+                let path_string = path.to_string_lossy().into_owned();
+                let probed = media::probe(&path).ok();
+                let duration = probed.as_ref().map(|m| m.duration_us).filter(|d| *d > 0).unwrap_or(5_000_000);
+                let mut info = probed.unwrap_or_default();
+                if kind == ClipKind::Video || kind == ClipKind::Image {
+                    let cache = std::env::temp_dir().join("AnimeForge").join("thumbnails");
+                    info.thumbnail = media::make_thumbnail(&path, &cache).ok();
+                }
+                self.media_info.insert(path_string.clone(), info);
                 let clip = Clip {
-                    source: Some(path.to_string_lossy().into_owned()),
-                    ..Clip::new(name, kind, self.playhead_us, 5_000_000)
+                    source: Some(path_string),
+                    ..Clip::new(name, kind, self.playhead_us, duration)
                 };
                 if self.project.timeline.tracks[track_index].add_clip(clip).is_ok() {
                     self.selected_track = track_index;
@@ -119,7 +134,11 @@ impl AnimeForgeApp {
             }
             if imported > 0 {
                 self.dirty = true;
-                self.status = format!("Imported {imported} media file(s). Clip lengths are temporary 5-second placeholders until media probing is added.");
+                self.status = if media::ffmpeg_available() {
+                    format!("Imported {imported} file(s). Media duration and stream details were probed; thumbnails cached when supported.")
+                } else {
+                    format!("Imported {imported} file(s). Install FFmpeg and add ffmpeg + ffprobe to PATH for real durations and thumbnails.")
+                };
             }
         }
     }
@@ -198,13 +217,45 @@ impl AnimeForgeApp {
             let height = (available.y - 4.0).max(190.0);
             let (rect, _) = ui.allocate_exact_size(egui::vec2(available.x, height), egui::Sense::hover());
             ui.painter().rect_filled(rect, 8.0, egui::Color32::from_rgb(10, 11, 16));
-            let center = rect.center();
-            ui.painter().text(center - egui::vec2(0.0, 22.0), egui::Align2::CENTER_CENTER,
-                "ANIMEFORGE", egui::FontId::proportional(30.0), ACCENT);
-            ui.painter().text(center + egui::vec2(0.0, 18.0), egui::Align2::CENTER_CENTER,
-                "PREVIEW ENGINE • COMING NEXT", egui::FontId::proportional(12.0), MUTED);
-            ui.painter().text(center + egui::vec2(0.0, 44.0), egui::Align2::CENTER_CENTER,
-                "Import media to build your timeline", egui::FontId::proportional(13.0), egui::Color32::LIGHT_GRAY);
+
+            let selected_source = self.selected_clip_info().and_then(|(_, _, _, source)| source);
+            if let Some(source) = selected_source {
+                if let Some(info) = self.media_info.get(&source) {
+                    if let Some(path) = &info.thumbnail {
+                        let key = path.to_string_lossy().into_owned();
+                        if self.preview_texture.as_ref().map(|(k, _)| k != &key).unwrap_or(true) {
+                            if let Ok(bytes) = std::fs::read(path) {
+                                if let Ok(decoded) = image::load_from_memory(&bytes) {
+                                    let rgba = decoded.to_rgba8();
+                                    let size = [rgba.width() as usize, rgba.height() as usize];
+                                    let color = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+                                    self.preview_texture = Some((key.clone(), ui.ctx().load_texture(key, color, egui::TextureOptions::LINEAR)));
+                                }
+                            }
+                        }
+                        if let Some((_, texture)) = &self.preview_texture {
+                            let image = egui::Image::new(texture).fit_to_exact_size(rect.size());
+                            ui.put(rect, image);
+                        }
+                    } else {
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER,
+                            "No video thumbnail available", egui::FontId::proportional(15.0), MUTED);
+                    }
+                    let resolution = match (info.width, info.height) {
+                        (Some(w), Some(h)) => format!("{w}×{h}"),
+                        _ => "Audio / unknown dimensions".into(),
+                    };
+                    ui.painter().text(rect.left_bottom() + egui::vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM,
+                        format!("{}  •  {}", resolution, info.duration_us as f64 / 1_000_000.0),
+                        egui::FontId::proportional(11.0), egui::Color32::WHITE);
+                }
+            } else {
+                let center = rect.center();
+                ui.painter().text(center - egui::vec2(0.0, 22.0), egui::Align2::CENTER_CENTER,
+                    "ANIMEFORGE", egui::FontId::proportional(30.0), ACCENT);
+                ui.painter().text(center + egui::vec2(0.0, 18.0), egui::Align2::CENTER_CENTER,
+                    "SELECT A MEDIA CLIP TO VIEW ITS THUMBNAIL", egui::FontId::proportional(12.0), MUTED);
+            }
         });
     }
 
