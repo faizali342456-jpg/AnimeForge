@@ -8,4 +8,5 @@ license.workspace = true
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 rfd = "0.15"
 serde_json.workspace = true
+uuid.workspace = true
 forge-core = { path = "../../crates/forge-core" }
