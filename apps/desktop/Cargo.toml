@@ -10,4 +10,5 @@ rfd = "0.15"
 serde_json.workspace = true
 uuid.workspace = true
 md5 = "0.7"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 forge-core = { path = "../../crates/forge-core" }
