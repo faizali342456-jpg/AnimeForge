@@ -1,34 +1,36 @@
 # AnimeForge
 
-A free, local-first desktop video editor being built for anime edits, manga-panel edits, AMVs, and short-form cinematic videos.
+A free, local-first Rust desktop editor for anime edits, manga-panel edits, AMVs, and short-form videos.
 
 ## Current build
 
-The first desktop editor shell is now in the repository. It includes:
-- Native dark desktop interface
-- Project bin and multi-file media import
-- Basic multitrack timeline with selectable clips
-- Add video/audio tracks, title cards, and image placeholders
-- Save and open `.aforge` project files
+The editor shell currently provides a dark native UI, media import, multitrack timeline, clip selection, title/image placeholders, and project save/open.
 
-**Current limitations:** imported media is represented by temporary five-second timeline clips. The preview is currently a placeholder; decoding, playback, media probing, thumbnails, and export are not implemented yet.
+### Local media engine
 
-## Build from source
+- Uses `ffprobe` to read actual media duration, video dimensions, and audio/video stream presence.
+- Uses `ffmpeg` to extract cached JPEG thumbnails for imported video and image assets.
+- Shows a selected asset's thumbnail and basic metadata in the preview monitor.
+- Keeps a five-second fallback when probing is unavailable or fails.
 
-Install the stable Rust toolchain and required platform build tools, then run:
+Install FFmpeg (both `ffmpeg` and `ffprobe`) and add its `bin` directory to PATH. AnimeForge invokes the local command-line tools; it does not download media or send files to a cloud service.
+
+**Not implemented yet:** continuous video playback, audio playback, draggable/trim-editable clips, effects, and final timeline rendering/export. The preview currently displays a still thumbnail, not moving video.
+
+## Build
+
+Install the stable Rust toolchain and platform build tools, then run:
 
 ```bash
-cargo test
+cargo test --workspace
 cargo run -p animeforge-desktop
 ```
 
-The desktop UI uses eframe/egui. Native file dialogs use rfd.
-
-## Design principles
+## Principles
 
 - Free and local-first; no required paid subscription.
 - Rust core and modular desktop app.
-- CPU fallback; detect available hardware acceleration rather than assuming CUDA.
+- CPU fallback; detect hardware acceleration instead of assuming CUDA.
 - Non-destructive editing and portable project files.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
